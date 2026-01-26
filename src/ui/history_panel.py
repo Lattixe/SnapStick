@@ -148,6 +148,7 @@ class HistoryPanel(QWidget):
 
     PANEL_WIDTH = 208
     CARD_SPACING = 16
+    AUTO_HIDE_DELAY = 8000  # 8 seconds
 
     def __init__(self):
         super().__init__()
@@ -157,6 +158,11 @@ class HistoryPanel(QWidget):
         self._is_animating = False  # Track animation state
         self._last_clicked_card = None  # Track for shift-click range selection
         self.anim = None
+
+        # Auto-hide timer
+        self._auto_hide_timer = QTimer(self)
+        self._auto_hide_timer.setSingleShot(True)
+        self._auto_hide_timer.timeout.connect(self.hide_panel)
 
         self._setup_window()
         self._setup_ui()
@@ -359,6 +365,7 @@ class HistoryPanel(QWidget):
 
     def _on_card_clicked(self, card: HistoryCard):
         """Handle card click for selection with Windows-style behavior."""
+        self._reset_auto_hide_timer()
         modifiers = QApplication.keyboardModifiers()
 
         if modifiers & Qt.KeyboardModifier.ShiftModifier and self._last_clicked_card is not None:
@@ -449,6 +456,7 @@ class HistoryPanel(QWidget):
 
     def _copy_selected(self):
         """Copy selected screenshots to clipboard."""
+        self._reset_auto_hide_timer()
         selected_cards = [c for c in self.cards if c.selected]
         if not selected_cards:
             return
@@ -502,6 +510,11 @@ class HistoryPanel(QWidget):
             }
         """)
 
+    def _reset_auto_hide_timer(self):
+        """Reset the auto-hide timer on user interaction."""
+        if self.is_visible:
+            self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
+
     def show_panel(self):
         """Animate panel sliding in from right."""
         if self.is_visible or self._is_animating:
@@ -517,6 +530,9 @@ class HistoryPanel(QWidget):
         self.show()
         self.activateWindow()
         self.setFocus()
+
+        # Start auto-hide timer
+        self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
 
         self.anim = QPropertyAnimation(self, b"pos")
         self.anim.setDuration(200)
@@ -534,6 +550,9 @@ class HistoryPanel(QWidget):
         """Animate panel sliding out to right."""
         if not self.is_visible or self._is_animating:
             return
+
+        # Stop auto-hide timer
+        self._auto_hide_timer.stop()
 
         # Stop any existing animation
         if self.anim is not None:
@@ -567,6 +586,7 @@ class HistoryPanel(QWidget):
             self.show_panel()
 
     def keyPressEvent(self, event):
+        self._reset_auto_hide_timer()
         if event.key() == Qt.Key.Key_Escape:
             self.hide_panel()
         elif event.key() == Qt.Key.Key_A and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -581,3 +601,18 @@ class HistoryPanel(QWidget):
 
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
+
+    def enterEvent(self, event):
+        """Reset auto-hide timer when mouse enters panel."""
+        self._reset_auto_hide_timer()
+        super().enterEvent(event)
+
+    def mousePressEvent(self, event):
+        """Reset auto-hide timer on any mouse click."""
+        self._reset_auto_hide_timer()
+        super().mousePressEvent(event)
+
+    def wheelEvent(self, event):
+        """Reset auto-hide timer on scroll."""
+        self._reset_auto_hide_timer()
+        super().wheelEvent(event)

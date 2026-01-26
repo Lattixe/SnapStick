@@ -12,7 +12,9 @@
       "Bash(git config:*)",
       "Bash(gh repo create:*)",
       "Bash(git commit:*)",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Bash(python scripts/create_shortcut.py:*)",
+      "Bash(powershell -Command \"[Environment]::GetFolderPath\\(''Desktop''\\)\")"
     ]
   }
 }
