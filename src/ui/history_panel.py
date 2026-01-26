@@ -20,6 +20,7 @@ class HistoryCard(QWidget):
         self.timestamp = timestamp
         self.selected = False
         self.drag_start_pos = None
+        self._drag_occurred = False
         self._hovered = False
 
         self._setup_ui()
@@ -126,7 +127,7 @@ class HistoryCard(QWidget):
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.drag_start_pos = event.pos()
-            self.clicked.emit(self)
+            self._drag_occurred = False
 
     def mouseMoveEvent(self, event):
         if self.drag_start_pos is None:
@@ -135,11 +136,16 @@ class HistoryCard(QWidget):
         if (event.pos() - self.drag_start_pos).manhattanLength() < 10:
             return
 
+        self._drag_occurred = True
         self.drag_started.emit(self)
         self.drag_start_pos = None
 
     def mouseReleaseEvent(self, event):
+        # Only emit click if no drag occurred
+        if event.button() == Qt.MouseButton.LeftButton and not self._drag_occurred:
+            self.clicked.emit(self)
         self.drag_start_pos = None
+        self._drag_occurred = False
 
 
 class HistoryPanel(QWidget):
