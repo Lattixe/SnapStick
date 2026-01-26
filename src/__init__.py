@@ -1,0 +1,1 @@
+# SnapStick - Windows Screenshot Tool
