@@ -154,7 +154,9 @@ class HistoryPanel(QWidget):
         self.cards: list[HistoryCard] = []
         self.history_items: list[dict] = []
         self.is_visible = False
+        self._is_animating = False  # Track animation state
         self._last_clicked_card = None  # Track for shift-click range selection
+        self.anim = None
 
         self._setup_window()
         self._setup_ui()
@@ -502,8 +504,15 @@ class HistoryPanel(QWidget):
 
     def show_panel(self):
         """Animate panel sliding in from right."""
-        if self.is_visible:
+        if self.is_visible or self._is_animating:
             return
+
+        # Stop any existing animation
+        if self.anim is not None:
+            self.anim.stop()
+
+        self._is_animating = True
+        self.is_visible = True
 
         self.show()
         self.activateWindow()
@@ -514,28 +523,44 @@ class HistoryPanel(QWidget):
         self.anim.setStartValue(QPoint(self.hidden_x, self.panel_y))
         self.anim.setEndValue(QPoint(self.visible_x, self.panel_y))
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.anim.finished.connect(self._on_show_finished)
         self.anim.start()
 
-        self.is_visible = True
+    def _on_show_finished(self):
+        """Called when show animation completes."""
+        self._is_animating = False
 
     def hide_panel(self):
         """Animate panel sliding out to right."""
-        if not self.is_visible:
+        if not self.is_visible or self._is_animating:
             return
+
+        # Stop any existing animation
+        if self.anim is not None:
+            self.anim.stop()
+
+        self._is_animating = True
+        self.is_visible = False
 
         self.anim = QPropertyAnimation(self, b"pos")
         self.anim.setDuration(150)
         self.anim.setStartValue(QPoint(self.visible_x, self.panel_y))
         self.anim.setEndValue(QPoint(self.hidden_x, self.panel_y))
         self.anim.setEasingCurve(QEasingCurve.Type.InCubic)
-        self.anim.finished.connect(self.hide)
+        self.anim.finished.connect(self._on_hide_finished)
         self.anim.start()
 
-        self.is_visible = False
         self.closed.emit()
+
+    def _on_hide_finished(self):
+        """Called when hide animation completes."""
+        self._is_animating = False
+        self.hide()
 
     def toggle_panel(self):
         """Toggle panel visibility."""
+        if self._is_animating:
+            return  # Ignore toggle during animation
         if self.is_visible:
             self.hide_panel()
         else:

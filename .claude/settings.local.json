@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip install:*)",
+      "Bash(python -m py_compile:*)",
+      "Bash(timeout 3 python:*)",
+      "Bash(cmd /c \"cd /d C:\\\\Users\\\\Dean\\\\OneDrive\\\\Desktop\\\\SnapStick && restart.bat\")",
+      "Bash(git init:*)",
+      "Bash(python scripts/generate_icon.py:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m \"$\\(cat <<''EOF''\nInitial release of SnapStick\n\nA lightweight Windows screenshot tool with sticky previews:\n- Region capture with Shift+Alt+Backspace\n- Floating sticky screenshots that auto-hide\n- History panel with multi-select support\n- Drag & drop to any application\n- Auto-copy to clipboard\n- System tray integration\n- Start with Windows option\n\nCo-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>\nEOF\n\\)\")",
+      "Bash(git config:*)",
+      "Bash(gh repo create:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)"
+    ]
+  }
+}
