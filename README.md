@@ -27,16 +27,8 @@
 ### Instant Region Capture
 Press `Shift + Alt + Backspace` anywhere to enter selection mode. Draw a rectangle around what you want to capture.
 
-<p align="center">
-  <img src="assets/screenshots/region-select.png" alt="Region Selection" width="600">
-</p>
-
 ### Sticky Screenshots
 Captured screenshots appear as floating windows in the bottom-right corner. They stay on top of other windows, perfect for referencing while you work.
-
-<p align="center">
-  <img src="assets/screenshots/sticky-preview.png" alt="Sticky Preview" width="400">
-</p>
 
 ### Auto-Copy to Clipboard
 Every screenshot is automatically copied to your clipboard. Just press `Ctrl + V` to paste anywhere.
@@ -49,16 +41,8 @@ Drag screenshots directly into:
 - Design tools
 - Any app that accepts images
 
-<p align="center">
-  <img src="assets/screenshots/drag-drop.png" alt="Drag and Drop" width="500">
-</p>
-
 ### History Panel
 Press `Shift + Alt + =` to open the history drawer. View, select, and manage all your recent screenshots.
-
-<p align="center">
-  <img src="assets/screenshots/history-panel.png" alt="History Panel" width="300">
-</p>
 
 **History features:**
 - Click to select, `Ctrl + Click` to multi-select
@@ -77,10 +61,6 @@ Runs quietly in your system tray. Right-click for quick access to:
 - Clear All
 - Start with Windows
 - Quit
-
-<p align="center">
-  <img src="assets/screenshots/tray-menu.png" alt="System Tray Menu" width="200">
-</p>
 
 ---
 
@@ -108,7 +88,7 @@ Runs quietly in your system tray. Right-click for quick access to:
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/SnapStick.git
+git clone https://github.com/Lattixe/SnapStick.git
 cd SnapStick
 
 # Install dependencies
