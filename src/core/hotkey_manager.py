@@ -35,6 +35,13 @@ class HotkeyManager(QObject):
             self._keyboard_listener = None
 
     def _on_key_press(self, key):
+        # Check if this is the = key being pressed
+        is_equals_key = hasattr(key, 'char') and key.char in ('=', '+')
+
+        # Only trigger on fresh = press, not when already held
+        if is_equals_key and key in self._pressed_keys:
+            return  # Already pressed, ignore repeat
+
         self._pressed_keys.add(key)
 
         # Check for Shift+Alt+=
@@ -50,15 +57,8 @@ class HotkeyManager(QObject):
             keyboard.Key.alt_gr in self._pressed_keys
         )
 
-        # Check for = key (could be KeyCode with char '=' or '+')
-        equals_pressed = False
-        for k in self._pressed_keys:
-            if hasattr(k, 'char') and k.char in ('=', '+'):
-                equals_pressed = True
-                break
-
-        if shift_pressed and alt_pressed and equals_pressed:
-            self._pressed_keys.clear()  # Prevent repeat triggers
+        # Trigger only on = key press (not hold), when shift+alt are held
+        if shift_pressed and alt_pressed and is_equals_key:
             self.history_triggered.emit()
 
     def _on_key_release(self, key):
