@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>SnapStick media grab fixture</title>
+<!--
+  The page blocks the context menu. Grabbing still uses the left pointer,
+  so a right-click blocker must not hide the photo under the overlay.
+-->
+<body data-contextmenu="blocked" oncontextmenu="return false">
+  <div id="stack" data-case="overlay">
+    <img id="under" data-rect="20,40,300,180" alt="creative under an overlay"
+         src="low.jpg" srcset="low.jpg 320w, high.jpg 1600w">
+    <div id="cover" data-rect="20,40,300,180" data-overlay="true"></div>
+  </div>
+
+  <div id="bg" data-case="background" data-rect="20,240,400,200"
+       data-background="url(&quot;hero.jpg&quot;)"></div>
+
+  <img id="srcset" data-case="srcset" data-rect="20,460,200,120"
+       src="tiny.jpg" srcset="tiny.jpg 100w, big.jpg 2400w, https://cdn.example/signed.jpg?sig=a%2Bb 800w">
+
+  <video id="blob" data-case="blob" data-rect="240,460,320,180" data-mse="true"
+         src="blob:https://ads.example/8c0a" poster="poster.jpg"></video>
+
+  <div id="pe-wrap" data-case="pointer-events" data-rect="20,700,220,120">
+    <img id="pe-img" data-rect="20,700,220,120" data-pointer-events="none"
+         src="https://cdn.example/painted.png">
+  </div>
+
+  <img id="a" data-case="multi" data-rect="10,900,100,80" src="https://cdn.example/a.png">
+  <img id="b" data-case="multi" data-rect="130,910,90,70" src="https://cdn.example/b.png">
+  <img id="c" data-case="multi" data-rect="400,1100,80,60" src="https://cdn.example/c.png">
+</body>
+</html>

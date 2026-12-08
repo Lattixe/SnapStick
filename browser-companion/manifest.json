@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "SnapStick Browser Companion",
+  "version": "0.1.2",
+  "description": "Save the delivered image file or a full rendered image-region PNG, including below the viewport.",
+  "permissions": ["activeTab", "scripting", "downloads", "debugger", "storage"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_popup": "popup.html"}
+}

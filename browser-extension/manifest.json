@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "SnapStick — Full Webpage",
+  "version": "1.2.0",
+  "description": "Snap a full webpage or grab the image or video you are looking at into a local SnapStick swipe file.",
+  "minimum_chrome_version": "118",
+  "permissions": [
+    "contextMenus",
+    "activeTab",
+    "scripting",
+    "debugger",
+    "nativeMessaging",
+    "notifications",
+    "downloads",
+    "commands",
+    "alarms",
+    "tabs",
+    "webRequest"
+  ],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "commands": {
+    "media-grab": {
+      "suggested_key": {
+        "default": "Alt+Shift+0",
+        "windows": "Alt+Shift+0",
+        "mac": "Alt+Shift+0"
+      },
+      "description": "Browser fallback for the SnapStick swipe grab (desktop hotkey is Shift+Alt+-)"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "SnapStick — Snap full webpage"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt2iGG7Au1oFr3ddwRwto1eWMG0suqSMpwDqg2fVfnYCkVBEk/6SlqnirNPZllHs66pO+xqHKmIFcH+PaaoHswwZqsAG18KHpTtJXDpYv1zo8OFelQjIkbVTxiwoUwnXWPtEqNPoTio3qmuE599BJalJbWmfagzyv+CVXZO4hN16esGoQRlX6XCe28FMIw4QJpai8N8GqTH6WzoF89gqx3SwyKy1SMgS8OX1hEzcyB2OPF6UZa3rhoFwI1I7gxfibYwdL8xyAxT0JWQckqYXUUhYdhkITkjFHpPhkYGEz6xhENbR0qv09GusnynZjiCeN9dt0gAxkK4ebTXHJW905tQIDAQAB"
+}

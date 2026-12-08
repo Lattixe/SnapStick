@@ -2,6 +2,7 @@ from PyQt6.QtWidgets import QWidget, QLabel, QPushButton, QVBoxLayout, QFrame, Q
 from PyQt6.QtCore import Qt, QMimeData, QUrl, QPoint, pyqtSignal, QByteArray, QBuffer, QIODevice, QTimer, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QDrag, QPixmap, QColor, QImage, QAction
 
+from src.utils.image_export import save_capture_as
 from src.utils.styles import Styles
 from src.utils.screen_utils import get_primary_available_geometry
 
@@ -23,6 +24,7 @@ class StickyScreenshot(QWidget):
         self.drag_start_pos = None
         self._drag_pixmap = None
         self._is_hovered = False
+        self._modal_active = False
         self._hide_animation = None
 
         self.setWindowFlags(
@@ -75,6 +77,7 @@ class StickyScreenshot(QWidget):
 
         self.image_label = QLabel()
         self.image_label.setPixmap(self.display_pixmap)
+        self.image_label.setToolTip(f"{pixmap.width()} × {pixmap.height()} pixels • Right-click to save")
         self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         container_layout.addWidget(self.image_label)
@@ -113,7 +116,8 @@ class StickyScreenshot(QWidget):
         self._is_hovered = False
         self.close_btn.hide()
         # Restart auto-hide timer when mouse leaves
-        self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
+        if not self._modal_active:
+            self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -150,10 +154,20 @@ class StickyScreenshot(QWidget):
         copy_action = menu.addAction("Copy")
         copy_action.triggered.connect(self._copy_to_clipboard)
 
+        save_action = menu.addAction("Save As…")
+        save_action.triggered.connect(self._save_as)
+
         close_action = menu.addAction("Close")
         close_action.triggered.connect(self._on_close)
 
-        menu.exec(event.globalPos())
+        self._modal_active = True
+        self._auto_hide_timer.stop()
+        try:
+            menu.exec(event.globalPos())
+        finally:
+            self._modal_active = False
+            if self.isVisible() and not self._is_hovered:
+                self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
 
     def mouseMoveEvent(self, event):
         if self.drag_start_pos is None:
@@ -203,7 +217,20 @@ class StickyScreenshot(QWidget):
         """Handle Ctrl+C to copy image to clipboard."""
         if event.key() == Qt.Key.Key_C and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             self._copy_to_clipboard()
+        elif event.key() == Qt.Key.Key_S and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._save_as()
         super().keyPressEvent(event)
+
+    def _save_as(self):
+        was_modal = self._modal_active
+        self._modal_active = True
+        self._auto_hide_timer.stop()
+        try:
+            save_capture_as(self, self.full_pixmap, self.temp_file_path)
+        finally:
+            self._modal_active = was_modal
+            if not was_modal and self.isVisible() and not self._is_hovered:
+                self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
 
     def _copy_to_clipboard(self):
         """Copy the full resolution image to clipboard."""
@@ -213,7 +240,7 @@ class StickyScreenshot(QWidget):
 
     def _on_auto_hide_timeout(self):
         """Animate sliding off to the right when auto-hide timer expires."""
-        if self._is_hovered:
+        if self._is_hovered or self._modal_active:
             # Don't auto-hide if user is hovering
             return
 

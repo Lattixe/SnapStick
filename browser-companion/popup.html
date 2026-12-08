@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>SnapStick</title>
+<style>body{font:14px system-ui;width:320px;margin:18px;color:#20242a}button{display:block;width:100%;padding:11px;margin:9px 0;border:1px solid #bbb;border-radius:8px;background:#f5f6f8;cursor:pointer}p{line-height:1.5}small{color:#565d66}#status{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h2>SnapStick</h2><p>Choose a mode, then click the photo on the page. Press Escape to cancel.</p>
+<button id="source">Save delivered image file</button>
+<small>Uses the image URL already selected by the page, without resizing or re-encoding. It may be a preview, not the publisher’s original.</small>
+<button id="capture">Capture full rendered image</button>
+<small>Lossless PNG of the entire image’s page rectangle, including offscreen portions. Not original-file resolution. Uses Chrome’s debugger briefly; close DevTools first. Visible overlaps and CSS clipping may affect output.</small>
+<p id="status" role="status"></p><script src="popup.js"></script></html>
