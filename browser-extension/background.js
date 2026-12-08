@@ -141,7 +141,7 @@ async function startMediaGrab() {
   if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return;
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   if (!tab?.id || !/^https?:/i.test(tab.url || "")) {
-    await notify("Open a regular webpage in Chrome or Brave, then press Shift+Alt+0.");
+    await notify("Open a regular webpage in Chrome or Brave, then press Shift+Alt+- or Alt+Shift+0.");
     return;
   }
   if (arming.has(tab.id)) return;

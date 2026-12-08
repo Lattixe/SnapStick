@@ -62,17 +62,26 @@ for BraveSoftware/Brave-Browser, Google/Chrome, and Microsoft/Edge.
 
 ### Grab the image or video you are looking at
 
-`Shift + Alt + =` is already the history panel, so media grab uses the next key
-Chromium can actually bind: **`Shift + Alt + 0`**. The hyphen key is closer to
-`=`, but Chrome and Brave extension commands cannot use `-`, `+`, or `=`.
-`0` is the closest key that works as a browser command and as the desktop hotkey.
+**`Shift + Alt + -`** is the grab hotkey. SnapStick's tray app registers it
+globally, next to `Shift + Alt + Backspace` (capture) and `Shift + Alt + =`
+(history). It works on the main-row minus key and the numpad minus key.
+Chrome and Brave extension commands cannot bind `-`, `+`, or `=`, so the
+browser does not own this chord. The tray app sees the press and tells the
+extension, through the native messaging host, to open the grab overlay in the
+focused Brave or Chrome tab.
 
-Press it while a normal webpage is focused, then drag a region or hover. Media
-under the pointer, or inside the rectangle, highlights with a check and a number.
-Click a highlight to drop it, Shift-drag to subtract a region, and Backspace to
-undo the last add. Enter saves. Releasing `Shift+Alt+0` after a short hold also
-saves. Esc cancels. An optional tag box sits on the bar; Enter with it empty
-skips the note. There is no confirmation dialog.
+**Enter saves. Esc cancels.** Releasing `-` does not save. The overlay is
+injected after the key is already down, so the key-up usually arrives before
+the page is listening, and a late key-up would save before you can drag.
+`Alt + Shift + 0` remains the in-browser fallback (the shortcuts page shows
+it as `Alt+Shift+0`). On that fallback only, releasing `0` after the overlay
+is up and the key was held briefly also saves.
+
+Press `Shift + Alt + -` while a normal webpage is focused, then drag a region
+or hover. Media under the pointer, or inside the rectangle, highlights with a
+check and a number. Click a highlight to drop it, Shift-drag to subtract a
+region, and Backspace to undo the last add. An optional tag box sits on the
+bar; Enter with it empty skips the note. There is no confirmation dialog.
 
 Files land in `Pictures\SnapStick Swipe\<YYYY-MM-DD>\` plus an `index.jsonl`
 line (page URL, title, domain, time, source URL, dimensions, duration). The
@@ -81,13 +90,15 @@ desktop chord in `%APPDATA%\SnapStick\config.json`:
 
 ```json
 {
-  "media_grab_hotkey": "<shift>+<alt>+0",
+  "media_grab_hotkey": "<shift>+<alt>+-",
   "swipe_folder": "C:\\Users\\Dean\\Pictures\\SnapStick Swipe"
 }
 ```
 
-Do not set the media hotkey to `=`. That chord stays history. The browser
-shortcut itself is confirmed at `brave://extensions/shortcuts` and
+Do not set the media hotkey to `=`. That chord stays history. If this file
+already contains `"media_grab_hotkey": "<shift>+<alt>+0"` from an earlier
+build, change it to `"<shift>+<alt>+-"` or delete the line. The browser
+fallback is confirmed at `brave://extensions/shortcuts` and
 `chrome://extensions/shortcuts` (shown there as `Alt+Shift+0`).
 
 What gets saved:
@@ -110,7 +121,7 @@ python -m pip install -r requirements.txt
 python scripts\install_browser.py
 ```
 
-Quit SnapStick from the tray, then start it again with `SnapStick.vbs` or `python main.py`.
+Quit SnapStick from the tray, then start it again with `SnapStick.vbs` or `python main.py`. That restart is what registers `Shift+Alt+-`. No new installer flag is required. If `%APPDATA%\SnapStick\config.json` still pins `"media_grab_hotkey": "<shift>+<alt>+0"`, change it to `"<shift>+<alt>+-"` before starting.
 
 Brave:
 
@@ -118,13 +129,13 @@ Brave:
 2. Turn on **Developer mode**.
 3. If SnapStick is not listed, choose **Load unpacked** and select `C:\Users\Dean\Projects\SnapStick\browser-extension`.
 4. If it is already listed, click **Reload** on that card.
-5. Open `brave://extensions/shortcuts` and confirm **Alt+Shift+0** is "Grab the image or video you are looking at".
+5. Open `brave://extensions/shortcuts` and confirm **Alt+Shift+0** is still the browser fallback ("Browser fallback for the SnapStick swipe grab"). The everyday chord is **Shift+Alt+-** from the SnapStick tray icon, not this page.
 
 Chrome, if you use it too: the same steps at `chrome://extensions` and `chrome://extensions/shortcuts`, loading the same `browser-extension` folder. The installer registers the native host for Brave, Chrome, and Edge. No browser restart is required after Reload. Re-run `python scripts\install_browser.py` whenever the native host changes.
 
 Chrome's install warning says the extension can read and change site data. It is used to hear the hotkey, see the media you select, and save those bytes on this PC. It does not read the cookie store, send cookies to SnapStick, or bypass DRM.
 
-Known limits: cross-origin iframes and closed shadow roots are not readable; the grab sees the frame, not the document inside it. A download without the page's cookies can 403, in which case the screenshot and the source URL are still kept. Element screenshots are the visible part of the element. Blob recordings cover at most 8 seconds of playback and are skipped when the video is paused. Widevine stays a screenshot. `html` and `body` background images are not auto-selected, so a page wash does not join every drag.
+Known limits: cross-origin iframes and closed shadow roots are not readable; the grab sees the frame, not the document inside it. A download without the page's cookies can 403, in which case the screenshot and the source URL are still kept. Element screenshots are the visible part of the element. Blob recordings cover at most 8 seconds of playback and are skipped when the video is paused. Widevine stays a screenshot. `html` and `body` background images are not auto-selected, so a page wash does not join every drag. Releasing `Shift+Alt+-` does not save; use Enter. If the tray icon is not running, or the extension is not connected to it, `Alt+Shift+0` in the browser still opens the overlay.
 
 ### Instant Region Capture
 Press `Shift + Alt + Backspace` anywhere to enter selection mode. Draw a rectangle around what you want to capture.
@@ -172,7 +183,8 @@ Runs quietly in your system tray. Right-click for quick access to:
 |----------|--------|
 | `Shift + Alt + Backspace` | Capture region |
 | `Shift + Alt + =` | Toggle history panel |
-| `Shift + Alt + 0` | Grab the image or video in Chrome/Brave |
+| `Shift + Alt + -` | Grab the image or video in the focused Chrome/Brave tab. Enter saves, Esc cancels |
+| `Alt + Shift + 0` | Same grab, from inside Brave/Chrome, if the tray hotkey cannot reach the page |
 | `Escape` | Cancel selection / Close history |
 | `Ctrl + C` | Copy selected (in history) |
 | `Ctrl + A` | Select all (in history) |

@@ -30,7 +30,8 @@ def main():
     print(f"Registered SnapStick browser bridge for extension {extension_id}")
     print(f"In brave://extensions or chrome://extensions enable Developer mode, choose Load unpacked, and select:\n{ROOT / 'browser-extension'}")
     print("If it is already loaded, click Reload on the SnapStick card.")
-    print("Confirm the media grab shortcut at brave://extensions/shortcuts (and chrome://extensions/shortcuts): Alt+Shift+0.")
+    print("Desktop hotkey is Shift+Alt+- (main-row minus and numpad minus). Enter saves, Esc cancels.")
+    print("Browser fallback stays Alt+Shift+0 at brave://extensions/shortcuts and chrome://extensions/shortcuts.")
     print("Shift+Alt+= still opens history. Swipe files default to Pictures\\SnapStick Swipe\\<date>\\.")
 
 

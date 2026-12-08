@@ -1,13 +1,17 @@
-"""Media-grab chord. Shift+Alt+= stays the history toggle.
+"""Desktop media-grab chord.
 
-The hyphen key is the physical neighbor of `=`, but Chromium's extension
-commands cannot bind `-`, `+`, or `=`. `0` is the next key to the left and
-is a legal command (`Alt+Shift+0`), so the same chord works in Chrome/Brave
-and in the desktop hook.
+Shift+Alt+= stays the history toggle. Chrome and Brave extension commands
+cannot bind `-`, so the tray app registers Shift+Alt+- itself (main-row and
+numpad) and asks the extension to open the grab overlay. Alt+Shift+0 stays
+the in-browser fallback.
 """
 
-DEFAULT_SPEC = "<shift>+<alt>+0"
+DEFAULT_SPEC = "<shift>+<alt>+-"
 CHROME_COMMAND = "Alt+Shift+0"
+# Windows virtual keys. pynput's low-level hook reports these on the key.
+MAIN_ROW_MINUS_VK = 189  # VK_OEM_MINUS
+NUMPAD_MINUS_VK = 109  # VK_SUBTRACT
+DIGIT_ZERO_VK = 48
 
 _SHIFT_CHARS = {
     "0": frozenset({"0", ")"}),
@@ -19,9 +23,9 @@ _SHIFT_CHARS = {
 def hotkey_token(spec: str | None) -> str:
     text = (spec or "").strip().lower()
     if not text:
-        return "0"
+        return "-"
     token = text.split("+")[-1].strip().strip("<>")
-    aliases = {"plus": "=", "equals": "=", "equal": "=", "minus": "-", "hyphen": "-", "zero": "0"}
+    aliases = {"plus": "=", "equals": "=", "equal": "=", "minus": "-", "hyphen": "-", "zero": "0", "subtract": "-"}
     return aliases.get(token, token)
 
 
@@ -37,7 +41,7 @@ def resolve_media_hotkey(spec: str | None = None) -> frozenset:
         return _SHIFT_CHARS[token]
     if len(token) == 1:
         return frozenset({token, token.upper()})
-    return _SHIFT_CHARS["0"]
+    return _SHIFT_CHARS["-"]
 
 
 def is_media_hotkey(key, chars: frozenset) -> bool:
@@ -45,8 +49,8 @@ def is_media_hotkey(key, chars: frozenset) -> bool:
     if character in chars:
         return True
     vk = getattr(key, "vk", None)
-    if vk == 48 and ("0" in chars or ")" in chars):
+    if vk == DIGIT_ZERO_VK and ("0" in chars or ")" in chars):
         return True
-    if vk == 189 and ("-" in chars or "_" in chars):
+    if ("-" in chars or "_" in chars) and vk in (MAIN_ROW_MINUS_VK, NUMPAD_MINUS_VK):
         return True
     return False

@@ -24,7 +24,7 @@
         "windows": "Alt+Shift+0",
         "mac": "Alt+Shift+0"
       },
-      "description": "Grab the image or video you are looking at into the SnapStick swipe file"
+      "description": "Browser fallback for the SnapStick swipe grab (desktop hotkey is Shift+Alt+-)"
     }
   },
   "background": {

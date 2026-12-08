@@ -426,9 +426,13 @@
   }
 
   function shouldSaveOnHotkeyRelease(armedAt, event, now) {
+    // Shift+Alt+- is the tray hotkey. Its keyup is not a save: the overlay is
+    // injected after the key is already down, and letting go is how a drag
+    // starts. Enter commits that session. Alt+Shift+0 is the in-page fallback
+    // and can still save on keyup once this overlay is listening.
     if (!event || event.type !== "keyup") return false;
     if (!event.shift || !event.alt) return false;
-    if (event.key !== "0" && event.key !== ")" && event.key !== "-" && event.key !== "_") return false;
+    if (event.key !== "0" && event.key !== ")") return false;
     if (typeof armedAt !== "number" || now - armedAt < ARM_GRACE_MS) return false;
     return true;
   }

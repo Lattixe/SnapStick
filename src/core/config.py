@@ -6,7 +6,7 @@ from pathlib import Path
 class Config:
     DEFAULT_CONFIG = {
         "hotkey": "<shift>+<alt>+<backspace>",
-        "media_grab_hotkey": "<shift>+<alt>+0",
+        "media_grab_hotkey": "<shift>+<alt>+-",
         "swipe_folder": "",
         "max_thumbnail_width": 300,
         "margin": 20,

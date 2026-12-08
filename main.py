@@ -90,7 +90,7 @@ class SnapStick:
         if not sent:
             self.tray_manager.show_message(
                 "SnapStick media grab",
-                "Press Shift+Alt+0 in Chrome or Brave. Shift+Alt+= still opens history.",
+                "Shift+Alt+- did not reach Brave or Chrome. Reload the SnapStick extension, or press Alt+Shift+0 on the page. Shift+Alt+= still opens history.",
             )
 
     def _import_swipe(self, paths, summary):

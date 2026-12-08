@@ -209,5 +209,7 @@ test("click, shift-drag, and backspace drop accidental picks before enter saves"
   assert.equal(hoverOnly.committed.items[0].id, "a");
   assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "0", shift: true, alt: true}, 1200), false);
   assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "0", shift: true, alt: true}, 1600), true);
+  assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "-", shift: true, alt: true}, 1600), false);
+  assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "_", shift: true, alt: true}, 1600), false);
   assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "=", shift: true, alt: true}, 1600), false);
 });

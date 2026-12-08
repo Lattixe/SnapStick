@@ -29,7 +29,10 @@ class HotkeyManager(QObject):
         })
         self._hotkey_listener.start()
 
-        # Use regular listener for history (Shift+Alt+=)
+        # Low-level hook, not GlobalHotKeys. Shift makes `=` arrive as `+`
+        # and main-row `-` arrive as `_`, so the history chord and the
+        # Shift+Alt+- media chord are both matched here. Numpad `-` is
+        # included by virtual key when the media chord is minus.
         self._keyboard_listener = keyboard.Listener(
             on_press=self._on_key_press,
             on_release=self._on_key_release
