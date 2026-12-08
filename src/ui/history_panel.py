@@ -1,10 +1,11 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QLabel,
-    QPushButton, QFrame, QGraphicsDropShadowEffect, QApplication
+    QPushButton, QFrame, QGraphicsDropShadowEffect, QApplication, QMenu
 )
 from PyQt6.QtCore import Qt, QPoint, QPropertyAnimation, QEasingCurve, pyqtSignal, QMimeData, QUrl, QSize, QByteArray, QBuffer, QIODevice, QTimer
 from PyQt6.QtGui import QPixmap, QColor, QDrag, QImage, QPainter, QPainterPath
 
+from src.utils.image_export import save_capture_as
 from src.utils.screen_utils import get_primary_available_geometry
 
 
@@ -12,6 +13,7 @@ class HistoryCard(QWidget):
     """Minimal screenshot card - just the image with subtle hover state."""
     clicked = pyqtSignal(object)
     drag_started = pyqtSignal(object)
+    menu_requested = pyqtSignal(object, QPoint)
 
     def __init__(self, pixmap: QPixmap, temp_path: str, timestamp: str):
         super().__init__()
@@ -43,6 +45,7 @@ class HistoryCard(QWidget):
         # Apply rounded corners to thumbnail
         rounded_thumb = self._round_pixmap(thumb, 8)
         self.thumb_label.setPixmap(rounded_thumb)
+        self.setToolTip(f"{self.pixmap.width()} × {self.pixmap.height()} pixels • Right-click to save")
         self.thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.thumb_label.setStyleSheet("background: transparent;")
         layout.addWidget(self.thumb_label)
@@ -59,6 +62,9 @@ class HistoryCard(QWidget):
         layout.addWidget(self.time_label)
 
         self.setFixedWidth(176)
+
+    def contextMenuEvent(self, event):
+        self.menu_requested.emit(self, event.globalPos())
 
     def _round_pixmap(self, pixmap: QPixmap, radius: int) -> QPixmap:
         """Create a pixmap with rounded corners."""
@@ -164,6 +170,7 @@ class HistoryPanel(QWidget):
         self._is_animating = False  # Track animation state
         self._last_clicked_card = None  # Track for shift-click range selection
         self.anim = None
+        self._modal_active = False
 
         # Auto-hide timer
         self._auto_hide_timer = QTimer(self)
@@ -341,7 +348,7 @@ class HistoryPanel(QWidget):
         container_layout.addWidget(scroll)
 
         # Hint - very subtle at bottom
-        hint = QLabel("Click to select \u2022 Drag to use")
+        hint = QLabel("Right-click to save • Ctrl+S selected")
         hint.setStyleSheet("""
             color: rgba(0, 0, 0, 0.25);
             font-size: 10px;
@@ -365,9 +372,34 @@ class HistoryPanel(QWidget):
         card = HistoryCard(pixmap, temp_path, timestamp)
         card.clicked.connect(self._on_card_clicked)
         card.drag_started.connect(self._on_drag_started)
+        card.menu_requested.connect(self._show_card_menu)
 
         self.cards.insert(0, card)
         self.cards_layout.insertWidget(0, card)
+
+    def _show_card_menu(self, card: HistoryCard, position: QPoint):
+        self._modal_active = True
+        self._auto_hide_timer.stop()
+        try:
+            menu = QMenu(self)
+            action = menu.addAction("Save As…")
+            if menu.exec(position) == action:
+                save_capture_as(self, card.pixmap, card.temp_path)
+        finally:
+            self._modal_active = False
+            self._reset_auto_hide_timer()
+
+    def _save_selected(self):
+        selected = [card for card in self.cards if card.selected]
+        if len(selected) != 1:
+            return
+        self._modal_active = True
+        self._auto_hide_timer.stop()
+        try:
+            save_capture_as(self, selected[0].pixmap, selected[0].temp_path)
+        finally:
+            self._modal_active = False
+            self._reset_auto_hide_timer()
 
     def _on_card_clicked(self, card: HistoryCard):
         """Handle card click for selection with Windows-style behavior."""
@@ -518,7 +550,7 @@ class HistoryPanel(QWidget):
 
     def _reset_auto_hide_timer(self):
         """Reset the auto-hide timer on user interaction."""
-        if self.is_visible:
+        if self.is_visible and not self._modal_active:
             self._auto_hide_timer.start(self.AUTO_HIDE_DELAY)
 
     def show_panel(self):
@@ -554,7 +586,7 @@ class HistoryPanel(QWidget):
 
     def hide_panel(self):
         """Animate panel sliding out to right."""
-        if not self.is_visible or self._is_animating:
+        if not self.is_visible or self._is_animating or self._modal_active:
             return
 
         # Stop auto-hide timer
@@ -603,6 +635,8 @@ class HistoryPanel(QWidget):
         elif event.key() == Qt.Key.Key_C and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             # Ctrl+C: Copy selected
             self._copy_selected()
+        elif event.key() == Qt.Key.Key_S and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._save_selected()
         super().keyPressEvent(event)
 
     def focusOutEvent(self, event):

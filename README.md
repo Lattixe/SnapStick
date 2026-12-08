@@ -24,6 +24,42 @@
 
 ## Features
 
+### Full Webpage Capture (Brave / Chrome / Edge)
+Right-click anywhere on a normal webpage and choose **SnapStick — Snap full webpage**.
+The full PNG is copied to your clipboard and appears in the same sticky preview and
+history as a region capture. The extension icon also starts a capture.
+
+One-time setup from this folder:
+
+```powershell
+python scripts/install_browser.py
+```
+
+Restart SnapStick, open `brave://extensions` (or `chrome://extensions` /
+`edge://extensions`), enable **Developer mode**, choose **Load unpacked**, and select
+the `browser-extension` folder. Keep that folder in place. No browser restart is needed.
+
+The capture scrolls to load lazy images, waits briefly for fonts and images, returns
+to the top, and renders one full-page PNG without browser chrome or repeated stitched
+headers. It restores the original scroll position and temporary styles afterward.
+Scroll-driven fade-in sections are held at their fully visible animation endpoint
+during capture, then their normal animations are restored.
+Screenshots stay local. The browser may briefly show its debugging banner during capture;
+the debugger permission provides Chromium's full-page renderer. Close Developer Tools
+if they prevent capture. Native messaging permits only this extension to send PNGs to
+the desktop app; no web server or open network port is used.
+
+If the desktop bridge is unavailable, the PNG is saved under `Downloads/SnapStick`
+and a notification explains the handoff failure. Pages over 50,000 CSS pixels high,
+80 megapixels, or 45 MB encoded PNG are rejected rather than silently cropped.
+Infinite feeds, virtualized lists, inner scrolling panes, protected browser pages,
+and videos may not produce a complete static capture. Cookie banners and page dialogs
+remain as shown; dismiss them first if you do not want them in the image.
+
+To remove the browser feature, remove the extension in the browser and delete the
+`com.snapstick.capture` key under your user's `Software/<browser>/NativeMessagingHosts`
+for BraveSoftware/Brave-Browser, Google/Chrome, and Microsoft/Edge.
+
 ### Instant Region Capture
 Press `Shift + Alt + Backspace` anywhere to enter selection mode. Draw a rectangle around what you want to capture.
 
@@ -130,6 +166,15 @@ Screenshots are temporarily stored in your system's temp directory and cleaned u
 
 ## Building from Source
 
+Browser regression check (requires Playwright and its Chromium browser):
+
+```powershell
+node tests/browser/scroll-reveal.mjs
+```
+
+`SNAPSTICK_PLAYWRIGHT_MODULE` and `SNAPSTICK_CHROMIUM` may point to an existing
+Playwright module and Chromium executable instead of installing new copies.
+
 To create a standalone executable:
 
 ```bash
@@ -157,3 +202,22 @@ MIT License - feel free to use this project however you'd like.
 <p align="center">
   Made with Python and PyQt6
 </p>
+
+## Save full-resolution images
+
+Right-click a sticky screenshot or history card and choose **Save As**, or press
+**Ctrl+S** on a sticky screenshot or one selected history card. This preserves the
+original PNG bytes when available and otherwise saves the retained full-size
+image. Existing copy, drag, region capture, history, and full-webpage capture
+remain available.
+
+The additional [Browser Companion](browser-companion/README.md) can save the exact
+image URL already delivered by a webpage or capture the full rendered image
+rectangle below the viewport. Its folder is provided separately; installing or
+loading it requires permission review. It does not replace the existing
+`browser-extension` or native browser bridge.
+
+A delivered file can still be a preview chosen by the website. Rendered PNGs
+preserve the rendered page rectangle and do not recover details absent from the
+page. The companion does not bypass login, payment, or browser screenshot
+restrictions.

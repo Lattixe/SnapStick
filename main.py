@@ -7,13 +7,17 @@ except Exception:
 
 import sys
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QLockFile
+from PyQt6.QtGui import QPixmap, QImageReader
+from pathlib import Path
+import tempfile
 
 from datetime import datetime
 
 from src.core import HotkeyManager, ScreenshotManager, AutoStartManager
 from src.ui import RegionSelector, StickyOverlayManager, TrayManager, HistoryPanel
 from src.utils import get_virtual_desktop_geometry
+from src.core.browser_bridge import BrowserBridge, server_name
 
 
 class SnapStick:
@@ -21,6 +25,10 @@ class SnapStick:
         self.app = QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
         self.app.setApplicationName("SnapStick")
+        self.instance_lock = QLockFile(str(Path(tempfile.gettempdir()) / (server_name() + ".lock")))
+        self.instance_lock.setStaleLockTime(0)
+        if not self.instance_lock.tryLock(0):
+            raise SystemExit(0)
 
         self.screenshot_manager = ScreenshotManager()
         self.overlay_manager = StickyOverlayManager()
@@ -31,6 +39,7 @@ class SnapStick:
         self.region_selector = None
 
         self._connect_signals()
+        self.browser_bridge = BrowserBridge(self._import_browser_capture)
 
     def _connect_signals(self):
         self.hotkey_manager.screenshot_triggered.connect(self._on_screenshot_triggered)
@@ -50,16 +59,27 @@ class SnapStick:
         self.region_selector = None
         pixmap, temp_path = self.screenshot_manager.capture_region(rect)
         if pixmap is not None:
-            # Auto-copy to clipboard immediately
-            clipboard = QApplication.clipboard()
-            clipboard.setImage(pixmap.toImage())
+            self._present_screenshot(pixmap, temp_path)
 
-            # Add to sticky overlay
-            self.overlay_manager.add_screenshot(pixmap, temp_path)
+    def _present_screenshot(self, pixmap, temp_path):
+        QApplication.clipboard().setImage(pixmap.toImage())
+        self.overlay_manager.add_screenshot(pixmap, temp_path)
+        timestamp = datetime.now().strftime("%I:%M %p")
+        self.history_panel.add_screenshot(pixmap, temp_path, timestamp)
 
-            # Add to history
-            timestamp = datetime.now().strftime("%I:%M %p")
-            self.history_panel.add_screenshot(pixmap, temp_path, timestamp)
+    def _import_browser_capture(self, path):
+        reader = QImageReader(path, b"png")
+        size = reader.size()
+        if not size.isValid() or size.width() * size.height() > 80_000_000:
+            raise ValueError("Invalid or oversized browser screenshot.")
+        # Qt's default 128 MB allocation cap is too small for long webpages.
+        reader.setAllocationLimit(384)
+        image = reader.read()
+        if image.isNull():
+            raise ValueError("Could not read the browser screenshot: " + reader.errorString())
+        pixmap = QPixmap.fromImage(image)
+        self.screenshot_manager.temp_files.append(path)
+        self._present_screenshot(pixmap, path)
 
     def _on_selection_cancelled(self):
         self.region_selector = None
