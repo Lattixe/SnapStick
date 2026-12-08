@@ -37,6 +37,43 @@ function installMenu() {
 }
 let hostPort = null;
 const arming = new Set();
+const tabMedia = new Map();
+const MEDIA_URL = /\.(m3u8|mpd|mp4|webm|mov|m4v)(\?|#|$)/i;
+const INLINE_BUDGET = 28 * 1024 * 1024;
+
+function rememberTabMedia(tabId, url) {
+  if (!tabId || tabId < 0 || !MEDIA_URL.test(url || "")) return;
+  const list = tabMedia.get(tabId) || [];
+  if (!list.includes(url)) list.push(url);
+  while (list.length > 40) list.shift();
+  tabMedia.set(tabId, list);
+}
+
+if (chrome.webRequest?.onCompleted) {
+  chrome.webRequest.onCompleted.addListener(details => {
+    rememberTabMedia(details.tabId, details.url);
+  }, {urls: ["http://*/*", "https://*/*"], types: ["media", "xmlhttprequest", "other", "image"]});
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  return btoa(binary);
+}
+
+async function fetchBytes(url) {
+  if (!/^https?:/i.test(url || "")) return null;
+  const response = await fetch(url, {credentials: "include", redirect: "follow"});
+  const mime = response.headers.get("content-type") || "";
+  if (!response.ok || /^text\/html|^application\/xhtml/i.test(mime)) return null;
+  const advertised = Number(response.headers.get("content-length") || 0);
+  if (advertised > INLINE_BUDGET) return {tooBig: true, mime};
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.byteLength) return null;
+  if (bytes.byteLength > INLINE_BUDGET) return {tooBig: true, mime};
+  return {mime, base64: bytesToBase64(bytes), size: bytes.byteLength};
+}
 
 function connectHost() {
   if (hostPort || typeof chrome.runtime.connectNative !== "function") return;
@@ -184,14 +221,44 @@ async function saveMedia(message, sender) {
   }
   const items = Array.isArray(message.items) ? message.items.slice(0, 40) : [];
   if (!items.length) throw new Error("No media was selected.");
+  for (const url of tabMedia.get(tab.id) || []) {
+    for (const item of items) {
+      if (item.delivery !== "record" && item.delivery !== "screenshot") continue;
+      if (/\.(m3u8|mpd)(\?|#|$)/i.test(url) && !item.manifestUrl) {
+        item.manifestUrl = url;
+        item.delivery = "manifest";
+        item.method = "manifest";
+        item.fallback = false;
+      }
+    }
+  }
+  let budget = INLINE_BUDGET;
+  for (const item of items) {
+    const target = item.variantUrl || item.sourceUrl;
+    const direct = item.delivery === "download" || (item.delivery === "manifest" && MEDIA_URL.test(target || "") && !/\.(m3u8|mpd)(\?|#|$)/i.test(target || ""));
+    if (!direct || item.mediaBase64 || !/^https?:/i.test(target || "")) continue;
+    try {
+      const got = await fetchBytes(target);
+      if (got?.base64 && got.size <= budget) {
+        item.mediaBase64 = got.base64;
+        item.mime = got.mime;
+        item.delivery = "download";
+        budget -= got.size;
+      }
+    } catch { /* the native host retries the URL without sending cookies anywhere */ }
+  }
+  const needsShot = items.some(item => item.delivery === "screenshot" || item.delivery === "visible-only" || (item.delivery === "download" && !item.mediaBase64));
   let screenshotPng = "";
-  try { screenshotPng = await captureTabPng(tab); }
-  catch { screenshotPng = ""; }
+  if (needsShot) {
+    try { screenshotPng = await captureTabPng(tab); }
+    catch { screenshotPng = ""; }
+  }
   const payload = {
     type: "swipe",
     pageUrl: String(message.pageUrl || tab.url || "").slice(0, 2000),
     title: String(message.title || tab.title || "").slice(0, 300),
     note: String(message.note || "").slice(0, 200),
+    context: message.context && typeof message.context === "object" ? message.context : {},
     dpr: Number(message.dpr) || 1,
     innerWidth: Number(message.innerWidth) || 0,
     screenshotPng,
@@ -200,9 +267,12 @@ async function saveMedia(message, sender) {
   try {
     const result = await chrome.runtime.sendNativeMessage(HOST, payload);
     if (!result?.ok) throw new Error(result?.error || "SnapStick did not accept the grab.");
-    const failed = Array.isArray(result.errors) ? result.errors.length : 0;
-    const text = `Saved ${result.count || items.length} to ${result.folder || "the SnapStick swipe file"}.`
-      + (failed ? ` ${failed} original file(s) kept a screenshot or manifest URL instead.` : "");
+    const shots = Number(result.screenshotFallbacks) || 0;
+    const text = shots >= (result.count || items.length)
+      ? "No source file found — saved screenshot"
+      : shots
+        ? `Saved ${(result.count || items.length) - shots} source file(s) to ${result.folder || "the SnapStick swipe file"}. No source file found — saved screenshot.`
+        : `Saved ${result.count || items.length} source file(s) to ${result.folder || "the SnapStick swipe file"}.`;
     await notify(text);
     return {ok: true, text, folder: result.folder};
   } catch (error) {

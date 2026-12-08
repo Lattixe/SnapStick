@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SnapStick — Full Webpage",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Snap a full webpage or grab the image or video you are looking at into a local SnapStick swipe file.",
   "minimum_chrome_version": "118",
   "permissions": [
@@ -14,7 +14,8 @@
     "downloads",
     "commands",
     "alarms",
-    "tabs"
+    "tabs",
+    "webRequest"
   ],
   "host_permissions": ["http://*/*", "https://*/*"],
   "commands": {

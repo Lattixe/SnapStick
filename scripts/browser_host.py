@@ -127,7 +127,13 @@ def handle_swipe(request):
     from src.core.swipe_store import configured_root, save_batch
     result = save_batch(configured_root(), request)
     publish_swipe(result)
-    return {"ok": True, "folder": result["folder"], "count": result["count"], "errors": result["errors"]}
+    return {
+        "ok": True,
+        "folder": result["folder"],
+        "count": result["count"],
+        "errors": result["errors"],
+        "screenshotFallbacks": result.get("screenshotFallbacks", 0),
+    }
 
 
 def deliver(path):

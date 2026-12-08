@@ -58,12 +58,13 @@ class SwipeStoreTests(unittest.TestCase):
         day = self.root / "2026-12-08"
         self.assertEqual(result["count"], 1)
         names = set(result["entries"][0]["files"])
-        self.assertIn("150405000-01-shot.png", names)
+        self.assertNotIn("150405000-01-shot.png", names)
         self.assertIn("150405000-01-original.mp4", names)
         self.assertIn("150405000-01-poster.jpg", names)
         self.assertEqual((day / "150405000-01-original.mp4").read_bytes(), b"mp4-bytes")
-        with Image.open(day / "150405000-01-shot.png") as image:
-            self.assertEqual(image.size, (50, 40))
+        self.assertEqual(result["entries"][0]["method"], "original")
+        self.assertFalse(result["entries"][0]["fallback"])
+        self.assertEqual(result["screenshotFallbacks"], 0)
         line = json.loads((day / "index.jsonl").read_text(encoding="utf-8"))
         self.assertEqual(line["pageUrl"], "https://ads.example/landing")
         self.assertEqual(line["title"], "Spring spot")
@@ -186,6 +187,74 @@ class SwipeStoreTests(unittest.TestCase):
         outside.write_bytes(png_bytes(4, 4, "red"))
         with self.assertRaises(ValueError):
             validate_swipe_png(str(outside), self.root)
+
+    def test_saved_image_is_the_history_preview_and_context_is_kept(self):
+        raw = io.BytesIO()
+        Image.new("RGB", (8, 4), "red").save(raw, "JPEG")
+        jpeg = raw.getvalue()
+
+        def opener(url, referrer):
+            return jpeg, "image/jpeg"
+
+        result = save_batch(self.root, {
+            "pageUrl": "https://ads.example/landing",
+            "title": "Shoe",
+            "dpr": 1,
+            "innerWidth": 100,
+            "screenshotPng": base64.b64encode(png_bytes(100, 40, "blue")).decode(),
+            "context": {
+                "headline": "Summer sale",
+                "copy": "Half off the new shoe",
+                "cta": "Shop now",
+                "advertiser": "Acme",
+            },
+            "items": [{
+                "kind": "image",
+                "sourceUrl": "https://cdn.example/hero.jpg",
+                "delivery": "download",
+                "method": "srcset",
+                "resolution": "2400w",
+                "rect": {"x": 0, "y": 0, "width": 50, "height": 40},
+            }],
+        }, opener=opener, now=self.when)
+
+        entry = result["entries"][0]
+        self.assertEqual(entry["method"], "srcset")
+        self.assertEqual(entry["resolution"], "2400w")
+        self.assertEqual(entry["headline"], "Summer sale")
+        self.assertEqual(entry["copy"], "Half off the new shoe")
+        self.assertEqual(entry["cta"], "Shop now")
+        self.assertEqual(entry["advertiser"], "Acme")
+        self.assertFalse(entry["fallback"])
+        self.assertTrue(all("shot" not in name for name in entry["files"]))
+        with Image.open(result["previews"][0]) as image:
+            self.assertEqual(image.size, (8, 4))
+
+    def test_missing_source_is_a_flagged_screenshot(self):
+        def opener(url, referrer):
+            raise ValueError("403")
+
+        result = save_batch(self.root, {
+            "pageUrl": "https://ads.example/landing",
+            "title": "Gone",
+            "dpr": 1,
+            "innerWidth": 20,
+            "screenshotPng": base64.b64encode(png_bytes(20, 10, "blue")).decode(),
+            "items": [{
+                "kind": "image",
+                "sourceUrl": "https://cdn.example/gone.jpg",
+                "delivery": "download",
+                "method": "original",
+                "rect": {"x": 0, "y": 0, "width": 20, "height": 10},
+            }],
+        }, opener=opener, now=self.when)
+
+        entry = result["entries"][0]
+        self.assertEqual(entry["method"], "screenshot")
+        self.assertTrue(entry["fallback"])
+        self.assertEqual(entry["sourceUrl"], "https://cdn.example/gone.jpg")
+        self.assertIn("150405000-01-shot.png", entry["files"])
+        self.assertEqual(result["screenshotFallbacks"], 1)
 
     def test_configured_folder_overrides_the_pictures_default(self):
         import os

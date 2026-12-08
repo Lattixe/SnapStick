@@ -17,7 +17,7 @@ from pathlib import Path
 from PIL import Image
 
 MAX_DOWNLOAD = 200 * 1024 * 1024
-MAX_INLINE = 8 * 1024 * 1024
+MAX_INLINE = 28 * 1024 * 1024
 HTML_TYPES = ("text/html", "application/xhtml")
 
 
@@ -124,6 +124,27 @@ def _crop_png(png: bytes, rect: dict, scale: float) -> bytes | None:
         return out.getvalue()
 
 
+def _history_preview(data: bytes, media_path: Path) -> Path | None:
+    """A PNG of the saved image itself, for the swipe history card."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.load()
+            if image.format == "PNG":
+                return media_path
+            frame = image.convert("RGBA") if image.mode not in ("RGB", "RGBA") else image.copy()
+            out = io.BytesIO()
+            frame.save(out, "PNG")
+            preview = media_path.with_name(media_path.stem + "-preview.png")
+            preview.write_bytes(out.getvalue())
+            return preview
+    except Exception:
+        return None
+
+
+def _clip(value, limit: int) -> str:
+    return str(value or "").replace("\x00", "").strip()[:limit]
+
+
 def _decode_inline(value: str | None) -> bytes | None:
     if not value:
         return None
@@ -197,6 +218,7 @@ def save_batch(root: Path, batch: dict, *, opener=None, which=None, runner=None,
     page_url = str(batch.get("pageUrl") or "")[:2000]
     title = str(batch.get("title") or "")[:300]
     note = str(batch.get("note") or "").strip()[:200]
+    context = batch.get("context") if isinstance(batch.get("context"), dict) else {}
     stamp = moment.strftime("%H%M%S%f")[:9]
     entries = []
     errors = []
@@ -211,56 +233,77 @@ def save_batch(root: Path, batch: dict, *, opener=None, which=None, runner=None,
         delivery = item.get("delivery") or "screenshot"
         source_url = str(item.get("sourceUrl") or "")
         manifest_url = str(item.get("manifestUrl") or "")
+        variant_url = str(item.get("variantUrl") or "")
+        method = str(item.get("method") or "original")
+        reason = str(item.get("reason") or "")
         drm = bool(item.get("drm")) or delivery == "visible-only"
         if drm:
             delivery = "visible-only"
+            method = "screenshot"
+        saved_source = False
+        saved_bytes = None
 
-        if screenshot and item.get("rect"):
-            try:
-                cropped = _crop_png(screenshot, item["rect"], scale)
-            except Exception as error:
-                cropped = None
-                errors.append({"index": index, "error": f"Screenshot crop failed: {error}"})
-            if cropped:
-                shot = day / f"{stem}-shot.png"
-                shot.write_bytes(cropped)
-                files.append(shot.name)
-                previews.append(shot)
-
-        if not drm and delivery == "download" and source_url:
+        if not drm and delivery == "download" and (source_url or item.get("mediaBase64")):
             inline = None
             try:
                 inline = _decode_inline(item.get("mediaBase64"))
             except ValueError as error:
                 errors.append({"index": index, "error": str(error)})
+            candidates = [source_url] if source_url else []
+            fallback_url = str(item.get("fallbackUrl") or "")
+            if fallback_url and fallback_url not in candidates:
+                candidates.append(fallback_url)
             try:
-                if inline is None:
-                    inline, content_type = opener(source_url, page_url)
+                if inline is not None:
+                    data, content_type, used = inline, item.get("mime") or "", source_url
                 else:
-                    content_type = item.get("mime") or ""
-                ext = _extension(source_url, content_type, ".bin")
+                    data = content_type = used = None
+                    last_error = None
+                    for candidate in candidates:
+                        try:
+                            data, content_type = opener(candidate, page_url)
+                            used = candidate
+                            break
+                        except Exception as error:
+                            last_error = error
+                    if data is None:
+                        raise last_error or ValueError("No source URL.")
+                ext = _extension(used or source_url, content_type, ".bin")
                 media_path = day / f"{stem}-original{ext}"
-                media_path.write_bytes(inline)
+                media_path.write_bytes(data)
                 files.append(media_path.name)
+                saved_source = True
+                saved_bytes = data
+                if used:
+                    source_url = used
             except Exception as error:
+                reason = reason or str(error)
                 errors.append({"index": index, "error": str(error), "sourceUrl": source_url})
 
-        if not drm and delivery == "manifest" and manifest_url:
+        if not drm and delivery in {"manifest", "page"} and not saved_source:
+            target = variant_url or manifest_url or (str(item.get("pageUrl") or page_url) if delivery == "page" else "")
             saved = None
-            try:
-                saved = _run_manifest(manifest_url, day, stem, page_url, which, runner)
-            except Exception as error:
-                errors.append({"index": index, "error": str(error), "manifestUrl": manifest_url})
+            if target:
+                try:
+                    saved = _run_manifest(target, day, stem, page_url, which, runner)
+                except Exception as error:
+                    errors.append({"index": index, "error": str(error), "manifestUrl": target})
+                    reason = reason or str(error)
             if saved:
                 files.append(saved.name)
                 delivery = "manifest-file"
-            else:
+                method = "manifest"
+                saved_source = True
+            elif target:
                 pointer = day / f"{stem}-manifest.txt"
-                pointer.write_text(manifest_url + "\n", encoding="utf-8")
+                pointer.write_text(target + "\n", encoding="utf-8")
                 files.append(pointer.name)
                 delivery = "manifest-url"
+                method = "manifest"
+                saved_source = True
+                reason = reason or "manifest-url-only"
 
-        if not drm and delivery == "record":
+        if not drm and delivery == "record" and not saved_source:
             try:
                 raw = _decode_inline(item.get("recordingBase64"))
             except ValueError as error:
@@ -271,11 +314,14 @@ def save_batch(root: Path, batch: dict, *, opener=None, which=None, runner=None,
                 recording = day / f"{stem}-recording{ext}"
                 recording.write_bytes(raw)
                 files.append(recording.name)
+                saved_source = True
+                method = "record"
             else:
+                reason = reason or "No recording bytes."
                 errors.append({"index": index, "error": "No recording bytes; screenshot kept."})
 
         poster = str(item.get("posterUrl") or "")
-        if poster and not drm:
+        if poster and not drm and saved_source:
             try:
                 public_http_url(poster)
                 poster_bytes, poster_type = opener(poster, page_url)
@@ -285,13 +331,38 @@ def save_batch(root: Path, batch: dict, *, opener=None, which=None, runner=None,
             except Exception as error:
                 errors.append({"index": index, "error": f"Poster skipped: {error}"})
 
+        if saved_bytes is not None:
+            preview = _history_preview(saved_bytes, day / files[0])
+            if preview is not None and preview not in previews:
+                if preview.name not in files:
+                    files.append(preview.name)
+                previews.append(preview)
+
+        if not saved_source or method == "screenshot" or drm:
+            method = "screenshot"
+            fallback = True
+            reason = reason or ("drm" if drm else "no-source-file")
+            if screenshot and item.get("rect"):
+                try:
+                    cropped = _crop_png(screenshot, item["rect"], scale)
+                except Exception as error:
+                    cropped = None
+                    errors.append({"index": index, "error": f"Screenshot crop failed: {error}"})
+                if cropped:
+                    shot = day / f"{stem}-shot.png"
+                    shot.write_bytes(cropped)
+                    files.append(shot.name)
+                    previews.append(shot)
+        else:
+            fallback = False
+
         entry = {
             "pageUrl": page_url,
             "title": title,
             "domain": _domain(page_url),
             "timestamp": moment.isoformat(timespec="seconds"),
             "sourceUrl": source_url,
-            "manifestUrl": manifest_url,
+            "manifestUrl": manifest_url or variant_url,
             "kind": item.get("kind") or "",
             "width": item.get("width") or 0,
             "height": item.get("height") or 0,
@@ -299,8 +370,20 @@ def save_batch(root: Path, batch: dict, *, opener=None, which=None, runner=None,
             "files": files,
             "note": note,
             "delivery": delivery,
+            "method": method,
+            "resolution": _clip(item.get("resolution"), 40),
+            "bitrate": item.get("bitrate"),
+            "rule": _clip(item.get("rule"), 40),
+            "headline": _clip(item.get("headline") or context.get("headline"), 200),
+            "copy": _clip(item.get("copy") or context.get("copy"), 500),
+            "cta": _clip(item.get("cta") or context.get("cta"), 80),
+            "advertiser": _clip(item.get("advertiser") or context.get("advertiser"), 120),
+            "fallback": fallback if saved_source else True,
+            "fallbackReason": reason if method == "screenshot" or not saved_source else "",
             "drm": drm,
         }
+        if saved_source and method != "screenshot":
+            entry["fallback"] = False
         entries.append(entry)
 
     with (day / "index.jsonl").open("a", encoding="utf-8") as handle:
@@ -314,4 +397,5 @@ def save_batch(root: Path, batch: dict, *, opener=None, which=None, runner=None,
         "entries": entries,
         "errors": errors,
         "previews": [str(path) for path in previews],
+        "screenshotFallbacks": sum(1 for entry in entries if entry.get("method") == "screenshot"),
     }

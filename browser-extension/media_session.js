@@ -61,7 +61,7 @@
           const parsed = new URL(url, location.href);
           if (parsed.username || parsed.password) return;
           if (!/^https?:$/.test(parsed.protocol)) return;
-          if (!/\.(m3u8|mpd|mp4|webm|mov|m4v)(\?|$)/i.test(parsed.pathname)) return;
+          if (!/\.(m3u8|mpd|mp4|webm|mov|m4v)(\?|#|$)/i.test(parsed.pathname + parsed.search)) return;
           seen.push(parsed.href);
           document.documentElement.setAttribute("data-snapstick-manifests", JSON.stringify(seen.slice(-40)));
         } catch { /* ignore malformed request URLs */ }
@@ -85,14 +85,27 @@
     script.remove();
   }
 
-  function knownManifests() {
+  function resourceNames() {
     const names = performance.getEntriesByType("resource").map(entry => entry.name);
     const raw = document.documentElement.getAttribute("data-snapstick-manifests");
     if (raw) {
       try { names.push(...JSON.parse(raw)); }
       catch { /* page attribute is only a hint */ }
     }
-    return M.manifestsFromResourceNames(names);
+    return names;
+  }
+
+  function pageContext(el) {
+    const metas = {};
+    for (const meta of document.querySelectorAll("meta")) {
+      const key = (meta.getAttribute("property") || meta.getAttribute("name") || "").toLowerCase();
+      if (key && meta.content) metas[key] = meta.content.trim();
+    }
+    const headings = [...document.querySelectorAll("h1, h2")].map(node => (node.innerText || "").trim()).filter(Boolean).slice(0, 4);
+    const scope = (el && typeof el.closest === "function" && el.closest("article, [role='article']")) || document.body;
+    const buttons = scope ? [...scope.querySelectorAll("a, button")].map(node => (node.innerText || "").trim()).filter(text => text && text.length < 60).slice(0, 12) : [];
+    const nearby = scope ? [...scope.querySelectorAll("p, h1, h2, h3")].map(node => (node.innerText || "").trim()).filter(text => text.length > 20).slice(0, 6).join(" ") : "";
+    return M.swipeContext({pageUrl: location.href, title: document.title, metas, headings, buttons, nearby});
   }
 
   function blobToBase64(blob) {
@@ -261,13 +274,15 @@
       }
       busy = true;
       hint.textContent = "Saving…";
-      const manifests = knownManifests();
+      const network = M.networkMedia(resourceNames());
+      const context = pageContext(chosen[0] && chosen[0].el);
       const items = [];
       for (const item of chosen) {
-        const delivery = M.planDelivery(item.media, manifests);
+        const delivery = M.planDelivery(item.media, network.manifests, location.href, network.files);
         const record = {
           kind: item.media.kind,
-          sourceUrl: item.media.sourceUrl || "",
+          sourceUrl: delivery.sourceUrl || item.media.sourceUrl || "",
+          fallbackUrl: delivery.fallbackUrl || item.media.fallbackUrl || "",
           posterUrl: item.media.posterUrl || "",
           width: item.media.width || 0,
           height: item.media.height || 0,
@@ -275,9 +290,30 @@
           drm: Boolean(item.media.drm),
           mse: Boolean(item.media.mse),
           delivery: delivery.mode,
+          method: delivery.method,
+          resolution: delivery.resolution || item.media.resolution || "",
+          bitrate: delivery.bitrate,
+          rule: delivery.rule || item.media.rule || "",
           manifestUrl: delivery.manifestUrl || "",
+          variantUrl: delivery.variantUrl || "",
+          pageUrl: delivery.pageUrl || "",
+          fallback: Boolean(delivery.fallback),
+          reason: delivery.reason || "",
           rect: plainRect(item.el)
         };
+        if (delivery.mode === "manifest" && record.manifestUrl) {
+          try {
+            const response = await fetch(record.manifestUrl, {credentials: "include"});
+            if (response.ok) {
+              const best = M.bestStreamVariant(await response.text(), record.manifestUrl);
+              if (best) {
+                record.variantUrl = best.url;
+                record.bitrate = best.bandwidth;
+                if (best.resolution) record.resolution = best.resolution;
+              }
+            }
+          } catch { /* the host can still read the master playlist */ }
+        }
         if (delivery.mode === "record" && item.el && item.el.tagName === "VIDEO") {
           hint.textContent = "Recording visible playback…";
           try { record.recordingBase64 = await recordVideo(item.el); record.recordingExt = "webm"; }
@@ -293,6 +329,7 @@
           pageUrl: location.href,
           title: document.title,
           note: state.committed.note,
+          context,
           dpr: window.devicePixelRatio || 1,
           innerWidth: window.innerWidth,
           items

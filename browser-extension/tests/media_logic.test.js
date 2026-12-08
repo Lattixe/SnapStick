@@ -151,11 +151,16 @@ test("blob MSE video records unless a manifest URL was observed", () => {
   assert.equal(video.kind, "video");
   assert.equal(M.classifySource(video.sourceUrl).kind, "blob");
   assert.equal(M.planDelivery(video, []).mode, "record");
+  assert.equal(M.planDelivery(video, []).fallback, true);
   const manifest = "https://cdn.example/ads/master.m3u8";
-  assert.deepEqual(M.planDelivery(video, M.manifestsFromResourceNames([
+  const planned = M.planDelivery(video, M.manifestsFromResourceNames([
     "https://cdn.example/pixel.gif",
     manifest
-  ])), {mode: "manifest", manifestUrl: manifest});
+  ]));
+  assert.equal(planned.mode, "manifest");
+  assert.equal(planned.manifestUrl, manifest);
+  assert.equal(planned.method, "manifest");
+  assert.equal(planned.fallback, false);
   assert.equal(M.planDelivery({...video, mediaKeys: true, drm: true}, [manifest]).mode, "visible-only");
   assert.equal(M.rememberMediaUrl("https://user:pw@cdn.example/a.m3u8"), null);
   assert.equal(M.planDelivery({kind: "video", sourceUrl: "https://cdn.example/spot.mp4", drm: false}).mode, "download");
@@ -212,4 +217,125 @@ test("click, shift-drag, and backspace drop accidental picks before enter saves"
   assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "-", shift: true, alt: true}, 1600), false);
   assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "_", shift: true, alt: true}, 1600), false);
   assert.equal(M.shouldSaveOnHotkeyRelease(1000, {type: "keyup", key: "=", shift: true, alt: true}, 1600), false);
+});
+
+test("srcset, picture, lazy attrs, and CDN rules pick the highest file", () => {
+  const photo = M.readMedia(flatten(doc).find(el => el.id === "srcset"), BASE);
+  assert.equal(photo.method, "srcset");
+  assert.equal(photo.resolution, "2400w");
+
+  const picture = makeEl("picture", "");
+  const source = makeEl("source", 'srcset="https://cdn.example/small.jpg 400w, https://cdn.example/large.jpg 2000w"');
+  const img = makeEl("img", 'src="https://cdn.example/fallback.jpg" data-src="https://cdn.example/lazy.jpg"');
+  picture.children = [source, img];
+  source.parentElement = picture;
+  img.parentElement = picture;
+  const picked = M.chooseImage(img, BASE);
+  assert.equal(picked.url, "https://cdn.example/large.jpg");
+  assert.equal(picked.method, "srcset");
+
+  const lazy = makeEl("img", 'src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-original="https://cdn.example/full.jpg"');
+  assert.equal(M.chooseImage(lazy, BASE).url, "https://cdn.example/full.jpg");
+  assert.equal(M.chooseImage(lazy, BASE).method, "original");
+
+  assert.equal(
+    M.upgradeUrl("https://pbs.twimg.com/media/abc.jpg?format=jpg&name=small").url,
+    "https://pbs.twimg.com/media/abc.jpg?format=jpg&name=orig"
+  );
+  assert.equal(M.upgradeUrl("https://pbs.twimg.com/media/abc.jpg?format=jpg&name=small").rule, "twitter");
+  assert.equal(
+    M.upgradeUrl("https://i.pinimg.com/236x/aa/bb/cc.jpg").url,
+    "https://i.pinimg.com/originals/aa/bb/cc.jpg"
+  );
+  assert.equal(
+    M.upgradeUrl("https://cdn.shopify.com/s/files/1/a/b/products/shoe_800x600.jpg").url,
+    "https://cdn.shopify.com/s/files/1/a/b/products/shoe.jpg"
+  );
+  assert.equal(
+    M.upgradeUrl("https://res.cloudinary.com/demo/image/upload/c_fill,w_400,h_300/v1/sample.jpg").url,
+    "https://res.cloudinary.com/demo/image/upload/v1/sample.jpg"
+  );
+  const signedImgix = "https://demo.imgix.net/photo.jpg?w=200&s=abc";
+  assert.equal(M.upgradeUrl(signedImgix).url, signedImgix);
+  assert.equal(
+    M.upgradeUrl("https://demo.imgix.net/photo.jpg?w=200&h=100&fit=crop").url,
+    "https://demo.imgix.net/photo.jpg"
+  );
+  assert.equal(
+    M.upgradeUrl("https://scontent.cdninstagram.com/v/t51/photo.jpg?stp=dst-jpg_e35_s640x640&_nc_ht=scontent").url,
+    "https://scontent.cdninstagram.com/v/t51/photo.jpg?_nc_ht=scontent"
+  );
+});
+
+test("video source, manifest bitrate, site fallback, and screenshot flag", () => {
+  const video = makeEl("video", 'src="blob:https://ads.example/id"');
+  const low = makeEl("source", 'src="https://cdn.example/clip_720p.mp4"');
+  const high = makeEl("source", 'src="https://cdn.example/clip_1080p.mp4"');
+  video.children = [low, high];
+  const chosen = M.chooseVideo(video, BASE);
+  assert.equal(chosen.url, "https://cdn.example/clip_1080p.mp4");
+  assert.equal(M.planDelivery({kind: "video", sourceUrl: chosen.url, drm: false, method: chosen.method}, []).mode, "download");
+
+  const playlist = [
+    "#EXTM3U",
+    "#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360",
+    "low.m3u8",
+    "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080",
+    "high.m3u8"
+  ].join("\n");
+  const variant = M.bestStreamVariant(playlist, "https://cdn.example/master.m3u8");
+  assert.equal(variant.bandwidth, 5000000);
+  assert.equal(variant.resolution, "1920x1080");
+  assert.equal(variant.url, "https://cdn.example/high.m3u8");
+  const dash = '<MPD><Representation bandwidth="1000" width="640" height="360"><BaseURL>low.mp4</BaseURL></Representation><Representation bandwidth="8000" width="1920" height="1080"><BaseURL>high.mp4</BaseURL></Representation></MPD>';
+  assert.equal(M.bestStreamVariant(dash, "https://cdn.example/manifest.mpd").url, "https://cdn.example/high.mp4");
+
+  const fromNetwork = M.planDelivery(
+    {kind: "video", sourceUrl: "blob:https://ads.example/id", mse: true, drm: false},
+    [],
+    "https://news.example/story",
+    ["https://cdn.example/spot_1080p.mp4"]
+  );
+  assert.equal(fromNetwork.mode, "download");
+  assert.equal(fromNetwork.sourceUrl, "https://cdn.example/spot_1080p.mp4");
+  assert.equal(fromNetwork.method, "original");
+  assert.equal(fromNetwork.fallback, false);
+
+  const youtube = M.planDelivery(
+    {kind: "video", sourceUrl: "blob:https://www.youtube.com/id", mse: true, drm: false},
+    [],
+    "https://www.youtube.com/watch?v=abc"
+  );
+  assert.equal(youtube.mode, "page");
+  assert.equal(youtube.method, "manifest");
+  assert.equal(youtube.fallback, false);
+
+  const canvas = makeEl("canvas", 'data-rect="0,0,40,40"');
+  canvas.width = 40;
+  canvas.height = 40;
+  const shot = M.planDelivery(M.readMedia(canvas, BASE), []);
+  assert.equal(shot.mode, "screenshot");
+  assert.equal(shot.method, "screenshot");
+  assert.equal(shot.fallback, true);
+  assert.equal(shot.reason, "canvas");
+});
+
+test("swipe context keeps the post copy, headline, CTA, and advertiser", () => {
+  const context = M.swipeContext({
+    pageUrl: "https://x.com/acme/status/1",
+    title: "Post",
+    metas: {
+      "og:title": "Summer sale",
+      "og:description": "Half off the new shoe",
+      "og:site_name": "Acme"
+    },
+    headings: ["Ignored heading"],
+    buttons: ["Reply", "Shop now"],
+    nearby: "A longer caption that should not replace the description"
+  });
+  assert.equal(context.pageUrl, "https://x.com/acme/status/1");
+  assert.equal(context.headline, "Summer sale");
+  assert.equal(context.copy, "Half off the new shoe");
+  assert.equal(context.cta, "Shop now");
+  assert.equal(context.advertiser, "Acme");
 });

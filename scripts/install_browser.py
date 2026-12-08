@@ -31,6 +31,7 @@ def main():
     print(f"In brave://extensions or chrome://extensions enable Developer mode, choose Load unpacked, and select:\n{ROOT / 'browser-extension'}")
     print("If it is already loaded, click Reload on the SnapStick card.")
     print("Desktop hotkey is Shift+Alt+- (main-row minus and numpad minus). Enter saves, Esc cancels.")
+    print("The grab saves the source file. A screenshot is only the fallback. Optional: yt-dlp or ffmpeg on PATH for HLS and YouTube/X/TikTok/Instagram.")
     print("Browser fallback stays Alt+Shift+0 at brave://extensions/shortcuts and chrome://extensions/shortcuts.")
     print("Shift+Alt+= still opens history. Swipe files default to Pictures\\SnapStick Swipe\\<date>\\.")
 

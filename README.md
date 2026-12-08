@@ -84,9 +84,13 @@ region, and Backspace to undo the last add. An optional tag box sits on the
 bar; Enter with it empty skips the note. There is no confirmation dialog.
 
 Files land in `Pictures\SnapStick Swipe\<YYYY-MM-DD>\` plus an `index.jsonl`
-line (page URL, title, domain, time, source URL, dimensions, duration). The
-element screenshot is also added to SnapStick history. Change the folder or the
-desktop chord in `%APPDATA%\SnapStick\config.json`:
+line: page URL, source URL, headline, post copy, CTA, advertiser, time,
+resolution or bitrate, and the method (`original`, `srcset`, `manifest`, or
+`screenshot`). The saved file is the creative itself. A screenshot is written
+only when no source file could be found, and the toast then says
+`No source file found — saved screenshot`. Shift+Alt+Backspace is a separate
+capture and is unchanged. Change the folder or the desktop chord in
+`%APPDATA%\SnapStick\config.json`:
 
 ```json
 {
@@ -105,11 +109,12 @@ What gets saved:
 
 | What you grabbed | What is written |
 | --- | --- |
-| Image, srcset, or CSS background | Highest published srcset or image-set URL, plus a PNG of the element |
-| Direct mp4/webm | The file, the poster when there is one, and a PNG |
-| HLS/DASH | The manifest URL seen on the page. `yt-dlp` or `ffmpeg` downloads it when one of them is on PATH; otherwise the manifest URL is saved |
-| Blob or Media Source video with no manifest | Up to 8 seconds of what is visibly playing (`captureStream`), plus a PNG |
-| Widevine / DRM | A PNG of what is visible. The stream is not downloaded or decrypted |
+| Image, srcset, `<picture>`, or CSS background | The largest candidate, with known CDN resize parameters removed when that yields a larger original (X `name=orig`, Pinterest `/originals/`, Instagram/Facebook `stp`, Shopify `_WxH`, Cloudinary, imgix). Method `srcset` or `original` |
+| Direct mp4/webm/audio | That file, and the poster when there is one |
+| HLS/DASH | The highest-bitrate variant when the playlist can be read. `yt-dlp` or `ffmpeg` downloads it when one is on PATH; otherwise the manifest URL is saved |
+| YouTube, X, TikTok, Instagram, Facebook with only a blob player | The page URL is handed to `yt-dlp` when it is installed |
+| Nothing recoverable | A PNG of what is visible, method `screenshot`, with the toast `No source file found — saved screenshot` |
+| Widevine / DRM | That same flagged screenshot. The stream is not downloaded or decrypted |
 
 #### Update on Dean's PC (Brave and Chrome)
 
@@ -135,7 +140,11 @@ Chrome, if you use it too: the same steps at `chrome://extensions` and `chrome:/
 
 Chrome's install warning says the extension can read and change site data. It is used to hear the hotkey, see the media you select, and save those bytes on this PC. It does not read the cookie store, send cookies to SnapStick, or bypass DRM.
 
-Known limits: cross-origin iframes and closed shadow roots are not readable; the grab sees the frame, not the document inside it. A download without the page's cookies can 403, in which case the screenshot and the source URL are still kept. Element screenshots are the visible part of the element. Blob recordings cover at most 8 seconds of playback and are skipped when the video is paused. Widevine stays a screenshot. `html` and `body` background images are not auto-selected, so a page wash does not join every drag. Releasing `Shift+Alt+-` does not save; use Enter. If the tray icon is not running, or the extension is not connected to it, `Alt+Shift+0` in the browser still opens the overlay.
+The extension downloads the file with the browser's own request (so a logged-in page can fetch it) and sends the bytes to SnapStick. It does not copy the cookie jar into the swipe folder or into `yt-dlp`. HLS, DASH, and the big video sites need `yt-dlp` or `ffmpeg` on PATH; images do not. `winget install yt-dlp` and `winget install Gyan.FFmpeg` are enough when you want those videos as files.
+
+Known limits: cross-origin iframes and closed shadow roots are not readable. A CDN signature that includes the resize parameter can make the upgraded URL fail; the grab then retries the URL the page actually used. Blob recordings cover at most 8 seconds and are skipped when the video is paused, and only if no file or manifest was found. Widevine stays a flagged screenshot. `html` and `body` background images are not auto-selected. Releasing `Shift+Alt+-` does not save; use Enter. Shift+Alt+Backspace is still the region screenshot and is not part of this grab.
+
+This source-file change is in the extension and the native host script the extension already launches. Reload the SnapStick extension. You do not need to run `install_browser.py` again unless the host manifest was never installed. Quit and reopen SnapStick only if a grab was already connected before you pulled this update.
 
 ### Instant Region Capture
 Press `Shift + Alt + Backspace` anywhere to enter selection mode. Draw a rectangle around what you want to capture.
