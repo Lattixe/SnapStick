@@ -62,7 +62,7 @@ class TrayManager:
         self.app = app
         self.tray_icon = QSystemTrayIcon()
         self.tray_icon.setIcon(_get_default_icon())
-        self.tray_icon.setToolTip("SnapStick - Press Shift+Alt+Backspace to capture")
+        self.tray_icon.setToolTip("SnapStick - Shift+Alt+Backspace captures, Shift+Alt+0 grabs media, Shift+Alt+= is history")
 
         self._setup_menu()
 

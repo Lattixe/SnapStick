@@ -1,16 +1,26 @@
 from PyQt6.QtCore import QObject, pyqtSignal
 from pynput import keyboard
 
+from .media_hotkey import is_media_hotkey, resolve_media_hotkey
+
 
 class HotkeyManager(QObject):
     screenshot_triggered = pyqtSignal()
     history_triggered = pyqtSignal()
+    media_grab_triggered = pyqtSignal()
 
-    def __init__(self):
+    def __init__(self, media_hotkey=None):
         super().__init__()
         self._hotkey_listener = None
         self._keyboard_listener = None
         self._pressed_keys = set()
+        if media_hotkey is None:
+            try:
+                from .config import Config
+                media_hotkey = Config().get("media_grab_hotkey")
+            except Exception:
+                media_hotkey = None
+        self._media_chars = resolve_media_hotkey(media_hotkey)
 
     def start(self):
         # Use GlobalHotKeys for screenshot
@@ -35,12 +45,13 @@ class HotkeyManager(QObject):
             self._keyboard_listener = None
 
     def _on_key_press(self, key):
-        # Check if this is the = key being pressed
+        # Check if this is the = key being pressed. Shift+Alt+= stays history.
         is_equals_key = hasattr(key, 'char') and key.char in ('=', '+')
+        is_media = is_media_hotkey(key, self._media_chars)
 
-        # Only trigger on fresh = press, not when already held
-        if is_equals_key and key in self._pressed_keys:
-            return  # Already pressed, ignore repeat
+        # Only trigger on a fresh press, not when the key is already held.
+        if (is_equals_key or is_media) and key in self._pressed_keys:
+            return
 
         self._pressed_keys.add(key)
 
@@ -57,9 +68,13 @@ class HotkeyManager(QObject):
             keyboard.Key.alt_gr in self._pressed_keys
         )
 
-        # Trigger only on = key press (not hold), when shift+alt are held
+        # Trigger only on the key press (not hold), when shift+alt are held.
+        # History wins if a config ever names the equals key.
         if shift_pressed and alt_pressed and is_equals_key:
             self.history_triggered.emit()
+            return
+        if shift_pressed and alt_pressed and is_media:
+            self.media_grab_triggered.emit()
 
     def _on_key_release(self, key):
         self._pressed_keys.discard(key)

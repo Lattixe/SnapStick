@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SnapStick — Full Webpage",
-  "version": "1.0.2",
-  "description": "Right-click a webpage to snap the full page into SnapStick and your clipboard.",
+  "version": "1.1.0",
+  "description": "Snap a full webpage or grab the image or video you are looking at into a local SnapStick swipe file.",
   "minimum_chrome_version": "118",
   "permissions": [
     "contextMenus",
@@ -11,8 +11,22 @@
     "debugger",
     "nativeMessaging",
     "notifications",
-    "downloads"
+    "downloads",
+    "commands",
+    "alarms",
+    "tabs"
   ],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "commands": {
+    "media-grab": {
+      "suggested_key": {
+        "default": "Alt+Shift+0",
+        "windows": "Alt+Shift+0",
+        "mac": "Alt+Shift+0"
+      },
+      "description": "Grab the image or video you are looking at into the SnapStick swipe file"
+    }
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"

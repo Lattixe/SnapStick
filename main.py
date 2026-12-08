@@ -39,11 +39,12 @@ class SnapStick:
         self.region_selector = None
 
         self._connect_signals()
-        self.browser_bridge = BrowserBridge(self._import_browser_capture)
+        self.browser_bridge = BrowserBridge(self._import_browser_capture, self._import_swipe)
 
     def _connect_signals(self):
         self.hotkey_manager.screenshot_triggered.connect(self._on_screenshot_triggered)
         self.hotkey_manager.history_triggered.connect(self._on_history_triggered)
+        self.hotkey_manager.media_grab_triggered.connect(self._on_media_grab)
 
     def _on_screenshot_triggered(self):
         if self.region_selector is not None:
@@ -83,6 +84,32 @@ class SnapStick:
 
     def _on_selection_cancelled(self):
         self.region_selector = None
+
+    def _on_media_grab(self):
+        sent = self.browser_bridge.start_media_grab() if getattr(self, "browser_bridge", None) else 0
+        if not sent:
+            self.tray_manager.show_message(
+                "SnapStick media grab",
+                "Press Shift+Alt+0 in Chrome or Brave. Shift+Alt+= still opens history.",
+            )
+
+    def _import_swipe(self, paths, summary):
+        shown = False
+        for path in paths:
+            reader = QImageReader(path, b"png")
+            reader.setAllocationLimit(128)
+            image = reader.read()
+            if image.isNull():
+                continue
+            pixmap = QPixmap.fromImage(image)
+            if not shown:
+                QApplication.clipboard().setImage(pixmap.toImage())
+                self.overlay_manager.add_screenshot(pixmap, path)
+                shown = True
+            timestamp = datetime.now().strftime("%I:%M %p")
+            self.history_panel.add_screenshot(pixmap, path, timestamp)
+        if summary:
+            self.tray_manager.show_message("SnapStick", summary)
 
     def _on_history_triggered(self):
         self.history_panel.toggle_panel()

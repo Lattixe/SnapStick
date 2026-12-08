@@ -35,12 +35,52 @@ function installMenu() {
   });
   return menuInstallation;
 }
-chrome.runtime.onInstalled.addListener(installMenu);
-chrome.runtime.onStartup.addListener(installMenu);
+let hostPort = null;
+const arming = new Set();
+
+function connectHost() {
+  if (hostPort || typeof chrome.runtime.connectNative !== "function") return;
+  try {
+    hostPort = chrome.runtime.connectNative(HOST);
+  } catch {
+    hostPort = null;
+    return;
+  }
+  hostPort.onMessage.addListener(message => {
+    if (message?.type === "start-media-grab") void startMediaGrab();
+  });
+  hostPort.onDisconnect.addListener(() => { hostPort = null; });
+  try { hostPort.postMessage({type: "listen"}); }
+  catch { hostPort = null; }
+}
+
+function onLifecycle() {
+  connectHost();
+  return installMenu();
+}
+chrome.runtime.onInstalled.addListener(onLifecycle);
+chrome.runtime.onStartup.addListener(onLifecycle);
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU) void snap(tab);
 });
 chrome.action.onClicked.addListener(tab => void snap(tab));
+if (chrome.commands?.onCommand) {
+  chrome.commands.onCommand.addListener(command => {
+    if (command === "media-grab") void startMediaGrab();
+  });
+}
+if (chrome.runtime.onMessage) {
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type !== "snapstick-media-save") return;
+    saveMedia(message, sender).then(respond, error => respond({ok: false, error: error.message}));
+    return true;
+  });
+}
+if (chrome.alarms?.create) {
+  chrome.alarms.create("snapstick-host", {periodInMinutes: 1});
+  chrome.alarms.onAlarm.addListener(() => connectHost());
+}
+connectHost();
 
 async function notify(message) {
   await chrome.notifications.create({type: "basic", iconUrl: "icon.png", title: "SnapStick", message});
@@ -94,5 +134,84 @@ export async function snap(tab) {
     await notify(`Could not snap this page: ${error.message}. If Developer Tools is open, close it and retry.`).catch(() => {});
   } finally {
     busy = false;
+  }
+}
+
+async function startMediaGrab() {
+  if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return;
+  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+  if (!tab?.id || !/^https?:/i.test(tab.url || "")) {
+    await notify("Open a regular webpage in Chrome or Brave, then press Shift+Alt+0.");
+    return;
+  }
+  if (arming.has(tab.id)) return;
+  arming.add(tab.id);
+  try {
+    await chrome.scripting.executeScript({
+      target: {tabId: tab.id},
+      files: ["media_logic.js", "media_session.js"]
+    });
+    await chrome.tabs.sendMessage(tab.id, {type: "snapstick-media-arm"});
+  } catch (error) {
+    await notify(`Could not start the media grab: ${error.message}`);
+  } finally {
+    setTimeout(() => arming.delete(tab.id), 800);
+  }
+}
+
+async function captureTabPng(tab) {
+  try {
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {format: "png"});
+    return dataUrl.split(",", 2)[1] || "";
+  } catch {
+    const target = {tabId: tab.id};
+    let attached = false;
+    try {
+      await chrome.debugger.attach(target, "1.3");
+      attached = true;
+      const shot = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {format: "png", fromSurface: true});
+      return shot.data || "";
+    } finally {
+      if (attached) await chrome.debugger.detach(target).catch(() => {});
+    }
+  }
+}
+
+async function saveMedia(message, sender) {
+  const tab = sender?.tab;
+  if (!tab?.id || sender.frameId !== 0 || !/^https?:/i.test(tab.url || "")) {
+    throw new Error("Only a top-level webpage can save a grab.");
+  }
+  const items = Array.isArray(message.items) ? message.items.slice(0, 40) : [];
+  if (!items.length) throw new Error("No media was selected.");
+  let screenshotPng = "";
+  try { screenshotPng = await captureTabPng(tab); }
+  catch { screenshotPng = ""; }
+  const payload = {
+    type: "swipe",
+    pageUrl: String(message.pageUrl || tab.url || "").slice(0, 2000),
+    title: String(message.title || tab.title || "").slice(0, 300),
+    note: String(message.note || "").slice(0, 200),
+    dpr: Number(message.dpr) || 1,
+    innerWidth: Number(message.innerWidth) || 0,
+    screenshotPng,
+    items
+  };
+  try {
+    const result = await chrome.runtime.sendNativeMessage(HOST, payload);
+    if (!result?.ok) throw new Error(result?.error || "SnapStick did not accept the grab.");
+    const failed = Array.isArray(result.errors) ? result.errors.length : 0;
+    const text = `Saved ${result.count || items.length} to ${result.folder || "the SnapStick swipe file"}.`
+      + (failed ? ` ${failed} original file(s) kept a screenshot or manifest URL instead.` : "");
+    await notify(text);
+    return {ok: true, text, folder: result.folder};
+  } catch (error) {
+    if (screenshotPng && chrome.downloads?.download) {
+      const filename = `SnapStick Swipe/fallback-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+      await chrome.downloads.download({url: "data:image/png;base64," + screenshotPng, filename, saveAs: false}).catch(() => {});
+    }
+    const text = `Swipe file was not saved (${error.message}). If a fallback PNG was written, it is in Downloads/SnapStick Swipe. Run python scripts/install_browser.py and restart SnapStick.`;
+    await notify(text);
+    return {ok: false, error: text};
   }
 }

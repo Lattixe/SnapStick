@@ -1,6 +1,9 @@
 import sys
 import os
-import winreg
+try:
+    import winreg
+except ImportError:  # Linux test hosts have no registry module.
+    winreg = None
 
 
 class AutoStartManager:

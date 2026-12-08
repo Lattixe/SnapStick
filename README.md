@@ -60,6 +60,72 @@ To remove the browser feature, remove the extension in the browser and delete th
 `com.snapstick.capture` key under your user's `Software/<browser>/NativeMessagingHosts`
 for BraveSoftware/Brave-Browser, Google/Chrome, and Microsoft/Edge.
 
+### Grab the image or video you are looking at
+
+`Shift + Alt + =` is already the history panel, so media grab uses the next key
+Chromium can actually bind: **`Shift + Alt + 0`**. The hyphen key is closer to
+`=`, but Chrome and Brave extension commands cannot use `-`, `+`, or `=`.
+`0` is the closest key that works as a browser command and as the desktop hotkey.
+
+Press it while a normal webpage is focused, then drag a region or hover. Media
+under the pointer, or inside the rectangle, highlights with a check and a number.
+Click a highlight to drop it, Shift-drag to subtract a region, and Backspace to
+undo the last add. Enter saves. Releasing `Shift+Alt+0` after a short hold also
+saves. Esc cancels. An optional tag box sits on the bar; Enter with it empty
+skips the note. There is no confirmation dialog.
+
+Files land in `Pictures\SnapStick Swipe\<YYYY-MM-DD>\` plus an `index.jsonl`
+line (page URL, title, domain, time, source URL, dimensions, duration). The
+element screenshot is also added to SnapStick history. Change the folder or the
+desktop chord in `%APPDATA%\SnapStick\config.json`:
+
+```json
+{
+  "media_grab_hotkey": "<shift>+<alt>+0",
+  "swipe_folder": "C:\\Users\\Dean\\Pictures\\SnapStick Swipe"
+}
+```
+
+Do not set the media hotkey to `=`. That chord stays history. The browser
+shortcut itself is confirmed at `brave://extensions/shortcuts` and
+`chrome://extensions/shortcuts` (shown there as `Alt+Shift+0`).
+
+What gets saved:
+
+| What you grabbed | What is written |
+| --- | --- |
+| Image, srcset, or CSS background | Highest published srcset or image-set URL, plus a PNG of the element |
+| Direct mp4/webm | The file, the poster when there is one, and a PNG |
+| HLS/DASH | The manifest URL seen on the page. `yt-dlp` or `ffmpeg` downloads it when one of them is on PATH; otherwise the manifest URL is saved |
+| Blob or Media Source video with no manifest | Up to 8 seconds of what is visibly playing (`captureStream`), plus a PNG |
+| Widevine / DRM | A PNG of what is visible. The stream is not downloaded or decrypted |
+
+#### Update on Dean's PC (Brave and Chrome)
+
+From `C:\Users\Dean\Projects\SnapStick`, after this branch is checked out:
+
+```powershell
+cd C:\Users\Dean\Projects\SnapStick
+python -m pip install -r requirements.txt
+python scripts\install_browser.py
+```
+
+Quit SnapStick from the tray, then start it again with `SnapStick.vbs` or `python main.py`.
+
+Brave:
+
+1. Open `brave://extensions`.
+2. Turn on **Developer mode**.
+3. If SnapStick is not listed, choose **Load unpacked** and select `C:\Users\Dean\Projects\SnapStick\browser-extension`.
+4. If it is already listed, click **Reload** on that card.
+5. Open `brave://extensions/shortcuts` and confirm **Alt+Shift+0** is "Grab the image or video you are looking at".
+
+Chrome, if you use it too: the same steps at `chrome://extensions` and `chrome://extensions/shortcuts`, loading the same `browser-extension` folder. The installer registers the native host for Brave, Chrome, and Edge. No browser restart is required after Reload. Re-run `python scripts\install_browser.py` whenever the native host changes.
+
+Chrome's install warning says the extension can read and change site data. It is used to hear the hotkey, see the media you select, and save those bytes on this PC. It does not read the cookie store, send cookies to SnapStick, or bypass DRM.
+
+Known limits: cross-origin iframes and closed shadow roots are not readable; the grab sees the frame, not the document inside it. A download without the page's cookies can 403, in which case the screenshot and the source URL are still kept. Element screenshots are the visible part of the element. Blob recordings cover at most 8 seconds of playback and are skipped when the video is paused. Widevine stays a screenshot. `html` and `body` background images are not auto-selected, so a page wash does not join every drag.
+
 ### Instant Region Capture
 Press `Shift + Alt + Backspace` anywhere to enter selection mode. Draw a rectangle around what you want to capture.
 
@@ -106,6 +172,7 @@ Runs quietly in your system tray. Right-click for quick access to:
 |----------|--------|
 | `Shift + Alt + Backspace` | Capture region |
 | `Shift + Alt + =` | Toggle history panel |
+| `Shift + Alt + 0` | Grab the image or video in Chrome/Brave |
 | `Escape` | Cancel selection / Close history |
 | `Ctrl + C` | Copy selected (in history) |
 | `Ctrl + A` | Select all (in history) |

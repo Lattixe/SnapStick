@@ -28,6 +28,7 @@ For the Companion Archive example, start with the delivered-file mode on the por
 ## Known limits
 
 - Only top-level HTTP(S) pages; no iframe selection, video, DRM, browser/system pages, hidden originals or access-control bypasses.
+- Video, multi-item drag, and the local swipe folder are the main `browser-extension` (`Shift+Alt+0`), not this companion. See the repository README.
 - Only loaded `<img>` elements, single-URL CSS backgrounds, and (screenshot mode) canvases are selected. CSS image sets and shadow-DOM images are not supported.
 - Screenshots reject fixed/sticky, transformed, masked, or ancestor-clipped images rather than label partial output complete. Normal page scrolling/offscreen height is supported by Chrome’s capture API.
 - Moving/animated images and changing page layouts can change between click and capture. Other content may overlap the selected rectangle. The extension does not alter the page to remove those effects.
